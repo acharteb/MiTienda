@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel de Administración</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .modal { display: none; }
+        .modal.active { display: flex; }
+        [v-cloak] { display: none; }
+        .animate-spin-slow { animation: spin 2s linear infinite; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div id="app" v-cloak class="min-h-screen">
+
+        <!-- Header -->
+        <header class="bg-white shadow-md">
+            <div class="container mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex items-center justify-between h-16">
+                    <div class="flex items-center">
+                        <svg class="h-8 w-8 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+                        </svg>
+                        <span class="ml-3 text-2xl font-bold text-gray-800">GestorPro - Admin</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="container mx-auto p-4 sm:p-6 lg:p-8">
+            <!-- Loading Indicator -->
+            <div v-if="loading" class="flex justify-center items-center h-64">
+                <svg class="animate-spin-slow h-12 w-12 text-indigo-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <span class="ml-4 text-lg font-medium text-gray-600">Cargando datos...</span>
+            </div>
+
+            <!-- Admin View -->
+            <div v-if="!loading">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
+                    <div class="bg-white p-5 rounded-lg shadow">
+                        <h3 class="text-sm font-medium text-gray-500">Productos Totales</h3>
+                        <p class="mt-1 text-3xl font-semibold text-gray-900">{{ products.length }}</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-lg shadow">
+                        <h3 class="text-sm font-medium text-gray-500">Pedidos Recibidos</h3>
+                        <p class="mt-1 text-3xl font-semibold text-gray-900">{{ orders.length }}</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-lg shadow">
+                        <h3 class="text-sm font-medium text-gray-500">Valor Inventario (Costo)</h3>
+                        <p class="mt-1 text-3xl font-semibold text-gray-900">${{ totalInventoryCost.toFixed(2) }}</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-lg shadow">
+                        <h3 class="text-sm font-medium text-gray-500">Valor Inventario (Venta)</h3>
+                        <p class="mt-1 text-3xl font-semibold text-gray-900">${{ totalInventoryValue.toFixed(2) }}</p>
+                    </div>
+                </div>
+
+                <!-- Admin Tabs -->
+                <div class="mb-6">
+                    <div class="border-b border-gray-200">
+                        <nav class="-mb-px flex space-x-8" aria-label="Tabs">
+                            <a href="#" @click.prevent="adminTab = 'products'" :class="{'border-indigo-500 text-indigo-600': adminTab === 'products', 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300': adminTab !== 'products'}" class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Productos</a>
+                            <a href="#" @click.prevent="adminTab = 'orders'" :class="{'border-indigo-500 text-indigo-600': adminTab === 'orders', 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300': adminTab !== 'orders'}" class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Pedidos</a>
+                            <a href="#" @click.prevent="adminTab = 'import'" :class="{'border-indigo-500 text-indigo-600': adminTab === 'import', 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300': adminTab !== 'import'}" class="whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm">Importar/Actualizar</a>
+                        </nav>
+                    </div>
+                </div>
+
+                <!-- Products Tab -->
+                <div v-if="adminTab === 'products'">
+                    <div class="bg-white p-6 rounded-lg shadow">
+                        <div class="flex justify-between items-center mb-4">
+                            <h2 class="text-xl font-bold">Gestión de Productos</h2>
+                            <div>
+                                <button @click="openBulkUpdateModal" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-4 rounded-md mr-2 transition-colors">Actualización Masiva</button>
+                                <button @click="openProductModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-md transition-colors">Añadir Producto</button>
+                            </div>
+                        </div>
+                        <input type="text" v-model="productSearch" placeholder="Buscar producto por nombre, SKU o marca..." class="w-full p-2 border border-gray-300 rounded-md mb-4">
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full bg-white">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="p-3 text-left"><input type="checkbox" @change="selectAllProducts($event)"></th>
+                                        <th class="p-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">SKU</th>
+                                        <th class="p-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nombre</th>
+                                        <th class="p-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Marca</th>
+                                        <th class="p-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Costo</th>
+                                        <th class="p-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Precio</th>
+                                        <th class="p-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stock</th>
+                                        <th class="p-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200">
+                                    <tr v-for="product in filteredProducts" :key="product.id">
+                                        <td class="p-3"><input type="checkbox" v-model="selectedProducts" :value="product.id"></td>
+                                        <td class="p-3 whitespace-nowrap text-sm text-gray-500">{{ product.sku }}</td>
+                                        <td class="p-3 whitespace-nowrap text-sm font-medium text-gray-900">{{ product.name }}</td>
+                                        <td class="p-3 whitespace-nowrap text-sm text-gray-500">{{ product.brand }}</td>
+                                        <td class="p-3 whitespace-nowrap text-sm text-gray-500">${{ product.cost.toFixed(2) }}</td>
+                                        <td class="p-3 whitespace-nowrap text-sm text-gray-500">${{ product.price.toFixed(2) }}</td>
+                                        <td class="p-3 whitespace-nowrap text-sm text-gray-500">{{ product.stock }}</td>
+                                        <td class="p-3 whitespace-nowrap text-sm font-medium">
+                                            <button @click="openProductModal(product)" class="text-indigo-600 hover:text-indigo-900">Editar</button>
+                                            <button @click="deleteProduct(product.id)" class="text-red-600 hover:text-red-900 ml-4">Eliminar</button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Orders Tab -->
+                <div v-if="adminTab === 'orders'">
+                     <div class="bg-white p-6 rounded-lg shadow">
+                        <h2 class="text-xl font-bold mb-4">Pedidos Recibidos</h2>
+                        <div class="space-y-4">
+                            <div v-for="order in sortedOrders" :key="order.id" class="border border-gray-200 p-4 rounded-lg">
+                                <div class="flex justify-between items-start">
+                                    <div>
+                                        <p class="font-bold text-lg text-indigo-700">{{ order.correlativeNumber }}</p>
+                                        <p class="text-sm text-gray-600">Cliente: {{ order.customerName }} ({{ order.customerEmail }})</p>
+                                        <p class="text-sm text-gray-500">Fecha: {{ new Date(order.createdAt.seconds * 1000).toLocaleString() }}</p>
+                                    </div>
+                                    <div class="text-right">
+                                        <p class="font-bold text-lg">Total: ${{ order.total.toFixed(2) }}</p>
+                                        <a :href="`mailto:ventas@tuempresa.com?subject=Detalles del Pedido ${order.correlativeNumber}&body=${generateEmailBody(order)}`" class="text-indigo-600 hover:underline text-sm">Reenviar Email</a>
+                                    </div>
+                                </div>
+                                <div class="mt-4">
+                                    <h4 class="font-semibold">Items del Pedido:</h4>
+                                    <ul class="list-disc list-inside mt-2 text-sm">
+                                        <li v-for="item in order.items" :key="item.productId">{{ item.name }} - Cantidad: {{ item.quantity }} - Precio: ${{ item.price.toFixed(2) }}</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Import Tab -->
+                <div v-if="adminTab === 'import'">
+                    <div class="bg-white p-6 rounded-lg shadow">
+                        <h2 class="text-xl font-bold mb-4">Importar o Actualizar Productos desde Excel</h2>
+                        <p class="text-gray-600 mb-2">Sube un archivo .xlsx con el formato correcto. Puedes descargar una plantilla modelo para asegurarte de que los datos son correctos.</p>
+                        <p class="text-gray-600 mb-4">El `sku` se usará como identificador único para actualizar productos existentes.</p>
+                        
+                        <div class="flex items-center gap-4">
+                            <button @click="downloadTemplate" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-md transition-colors">
+                                Descargar Plantilla
+                            </button>
+                            <input type="file" @change="handleFileUpload" accept=".xlsx" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+                        </div>
+
+                        <button @click="importProducts" :disabled="!productsToImport.length || isImporting" class="mt-4 bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-md disabled:bg-gray-400 transition-colors">
+                            <span v-if="!isImporting">Importar {{ productsToImport.length }} Productos</span>
+                            <span v-else>Importando...</span>
+                        </button>
+                        <div v-if="importLog.length" class="mt-4 p-4 bg-gray-50 rounded-md max-h-60 overflow-y-auto">
+                            <h3 class="font-semibold mb-2">Registro de Importación:</h3>
+                            <p v-for="log in importLog" class="text-sm text-gray-700">{{ log }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Product Modal -->
+        <div id="productModal" :class="{'active': showProductModal}" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-20">
+            <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-lg">
+                <h2 class="text-2xl font-bold mb-4">{{ currentProduct.id ? 'Editar' : 'Añadir' }} Producto</h2>
+                <form @submit.prevent="saveProduct">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <input v-model="currentProduct.sku" type="text" placeholder="SKU" class="p-2 border rounded-md w-full" required>
+                        <input v-model="currentProduct.name" type="text" placeholder="Nombre del Producto" class="p-2 border rounded-md w-full md:col-span-2" required>
+                    </div>
+                    <div class="mt-4">
+                        <input v-model="currentProduct.brand" type="text" placeholder="Marca" class="p-2 border rounded-md w-full">
+                    </div>
+                    <textarea v-model="currentProduct.description" placeholder="Descripción" class="p-2 border rounded-md w-full mt-4"></textarea>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                        <input v-model.number="currentProduct.cost" type="number" step="0.01" placeholder="Costo" class="p-2 border rounded-md w-full" required>
+                        <input v-model.number="currentProduct.price" type="number" step="0.01" placeholder="Precio" class="p-2 border rounded-md w-full" required>
+                        <input v-model.number="currentProduct.stock" type="number" placeholder="Stock" class="p-2 border rounded-md w-full" required>
+                    </div>
+                     <input v-model="currentProduct.imageUrl" type="text" placeholder="URL de la imagen (opcional)" class="p-2 border rounded-md w-full mt-4">
+                    <div class="flex justify-end mt-6 space-x-4">
+                        <button type="button" @click="closeProductModal" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-md transition-colors">Cancelar</button>
+                        <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-md transition-colors">Guardar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+        <!-- Bulk Update Modal -->
+        <div id="bulkUpdateModal" :class="{'active': showBulkUpdateModal}" class="modal fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-20">
+            <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-md">
+                <h2 class="text-2xl font-bold mb-4">Actualización Masiva de Precios</h2>
+                <p class="mb-4 text-sm text-gray-600">Se aplicará a los {{ selectedProducts.length }} productos seleccionados.</p>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Campo a actualizar</label>
+                        <select v-model="bulkUpdate.field" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md">
+                            <option value="price">Precio de Venta</option>
+                            <option value="cost">Costo</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Operación</label>
+                        <select v-model="bulkUpdate.operation" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md">
+                            <option value="increase_percent">Aumentar en %</option>
+                            <option value="decrease_percent">Disminuir en %</option>
+                            <option value="increase_fixed">Aumentar en monto fijo</option>
+                            <option value="decrease_fixed">Disminuir en monto fijo</option>
+                            <option value="set_value">Establecer un valor fijo</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Valor</label>
+                        <input v-model.number="bulkUpdate.value" type="number" step="0.01" class="mt-1 focus:ring-indigo-500 focus:border-indigo-500 block w-full shadow-sm sm:text-sm border-gray-300 rounded-md p-2">
+                    </div>
+                </div>
+                <div class="flex justify-end mt-6 space-x-4">
+                    <button type="button" @click="showBulkUpdateModal = false" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-bold py-2 px-4 rounded-md transition-colors">Cancelar</button>
+                    <button @click="applyBulkUpdate" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-4 rounded-md transition-colors">Aplicar Actualización</button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Notification Toast -->
+        <div v-if="toast.show" class="fixed bottom-5 right-5 bg-gray-800 text-white py-3 px-5 rounded-lg shadow-lg z-30">
+            {{ toast.message }}
+        </div>
+
+    </div>
+
+    <script type="module">
+        import { createApp, reactive, toRefs, computed, onMounted } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
+        
+        // --- Firebase SDK Imports ---
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { 
+            getFirestore, doc, collection, addDoc, setDoc, deleteDoc, 
+            onSnapshot, writeBatch
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+        // --- Firebase Configuration ---
+        // IMPORTANTE: Reemplaza este objeto con tu propia configuración de Firebase
+          // Your web app's Firebase configuration
+        const firebaseConfig = {
+          apiKey: "AIzaSyCfH7OKEva30cfkLyo5HhI4uLqIkhqbmi4",
+          authDomain: "prokku-e1a3f.firebaseapp.com",
+          projectId: "prokku-e1a3f",
+          storageBucket: "prokku-e1a3f.firebasestorage.app",
+          messagingSenderId: "909102696121",
+          appId: "1:909102696121:web:000cf0005bce710dd37d68"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const appId = firebaseConfig.appId;
+
+        // --- Firebase Initialization ---
+        const firebaseApp = initializeApp(firebaseConfig);
+        const db = getFirestore(firebaseApp);
+        const auth = getAuth(firebaseApp);
+
+        createApp({
+            setup() {
+                const state = reactive({
+                    loading: true,
+                    isAuthReady: false,
+                    userId: null,
+                    adminTab: 'products',
+                    products: [],
+                    orders: [],
+                    showProductModal: false,
+                    currentProduct: { id: null, sku: '', name: '', brand: '', description: '', cost: 0, price: 0, stock: 0, imageUrl: '' },
+                    productSearch: '',
+                    toast: { show: false, message: '' },
+                    productsToImport: [],
+                    isImporting: false,
+                    importLog: [],
+                    showBulkUpdateModal: false,
+                    selectedProducts: [],
+                    bulkUpdate: {
+                        field: 'price',
+                        operation: 'increase_percent',
+                        value: 0
+                    }
+                });
+
+                // --- Computed Properties ---
+                const filteredProducts = computed(() => {
+                    if (!state.productSearch) return state.products;
+                    const search = state.productSearch.toLowerCase();
+                    return state.products.filter(p => 
+                        p.name.toLowerCase().includes(search) || 
+                        p.sku.toLowerCase().includes(search) ||
+                        (p.brand && p.brand.toLowerCase().includes(search))
+                    );
+                });
+                
+                const sortedOrders = computed(() => {
+                    return [...state.orders].sort((a, b) => b.createdAt.seconds - a.createdAt.seconds);
+                });
+
+                const totalInventoryValue = computed(() => state.products.reduce((sum, p) => sum + (p.price * p.stock), 0));
+                const totalInventoryCost = computed(() => state.products.reduce((sum, p) => sum + (p.cost * p.stock), 0));
+
+                // --- Firebase Authentication & Data Loading ---
+                onMounted(() => {
+                    onAuthStateChanged(auth, (user) => {
+                        if (user) {
+                            state.userId = user.uid;
+                            if (!state.isAuthReady) {
+                                state.isAuthReady = true;
+                                loadData();
+                            }
+                        } else {
+                            signInAnonymously(auth).catch(error => console.error("Anonymous sign-in failed:", error));
+                        }
+                    });
+                });
+
+                const loadData = () => {
+                    if (!state.isAuthReady || !state.userId) return;
+                    state.loading = true;
+                    
+                    const productsRef = collection(db, `artifacts/${appId}/public/data/products`);
+                    const ordersRef = collection(db, `artifacts/${appId}/public/data/orders`);
+
+                    onSnapshot(productsRef, (snapshot) => {
+                        state.products = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                        state.loading = false;
+                    }, (error) => {
+                        console.error("Error loading products:", error);
+                        showToast("Error al cargar productos.", 'error');
+                        state.loading = false;
+                    });
+
+                    onSnapshot(ordersRef, (snapshot) => {
+                        state.orders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    }, (error) => {
+                        console.error("Error loading orders:", error);
+                        showToast("Error al cargar pedidos.", 'error');
+                    });
+                };
+
+                // --- UI Methods ---
+                const showToast = (message, type = 'success') => {
+                    state.toast.message = message;
+                    state.toast.show = true;
+                    setTimeout(() => {
+                        state.toast.show = false;
+                    }, 3000);
+                };
+                
+                // --- Product Management ---
+                const openProductModal = (product = null) => {
+                    if (product) {
+                        state.currentProduct = { ...product };
+                    } else {
+                        state.currentProduct = { id: null, sku: '', name: '', brand: '', description: '', cost: 0, price: 0, stock: 0, imageUrl: '' };
+                    }
+                    state.showProductModal = true;
+                };
+
+                const closeProductModal = () => {
+                    state.showProductModal = false;
+                };
+
+                const saveProduct = async () => {
+                    if (!state.currentProduct.sku || !state.currentProduct.name) {
+                        showToast("SKU y Nombre son requeridos.", 'error');
+                        return;
+                    }
+                    try {
+                        const productData = { ...state.currentProduct };
+                        delete productData.id;
+                        
+                        if (state.currentProduct.id) {
+                            const productDoc = doc(db, `artifacts/${appId}/public/data/products`, state.currentProduct.id);
+                            await setDoc(productDoc, productData, { merge: true });
+                            showToast("Producto actualizado con éxito.");
+                        } else {
+                            const productsRef = collection(db, `artifacts/${appId}/public/data/products`);
+                            await addDoc(productsRef, productData);
+                            showToast("Producto añadido con éxito.");
+                        }
+                        closeProductModal();
+                    } catch (error) {
+                        console.error("Error saving product:", error);
+                        showToast("Error al guardar el producto.", 'error');
+                    }
+                };
+
+                const deleteProduct = async (id) => {
+                    if (confirm("¿Estás seguro de que quieres eliminar este producto?")) {
+                        try {
+                            const productDoc = doc(db, `artifacts/${appId}/public/data/products`, id);
+                            await deleteDoc(productDoc);
+                            showToast("Producto eliminado.");
+                        } catch (error) {
+                            console.error("Error deleting product:", error);
+                            showToast("Error al eliminar el producto.", 'error');
+                        }
+                    }
+                };
+                
+                const selectAllProducts = (event) => {
+                    if (event.target.checked) {
+                        state.selectedProducts = filteredProducts.value.map(p => p.id);
+                    } else {
+                        state.selectedProducts = [];
+                    }
+                };
+                
+                const generateEmailBody = (order) => {
+                    let body = `Detalles del Pedido: ${order.correlativeNumber}\n\n`;
+                    body += `Cliente: ${order.customerName} (${order.customerEmail})\n`;
+                    body += `Fecha: ${new Date(order.createdAt.seconds * 1000).toLocaleString()}\n`;
+                    body += `Total: $${order.total.toFixed(2)}\n\n`;
+                    body += `Items:\n`;
+                    order.items.forEach(item => {
+                        body += `- ${item.name} | Cantidad: ${item.quantity} | Precio Unitario: $${item.price.toFixed(2)}\n`;
+                    });
+                    return encodeURIComponent(body);
+                };
+
+                // --- Excel Import ---
+                const downloadTemplate = () => {
+                    const sampleData = [
+                        {
+                            sku: "EJEMPLO-001",
+                            name: "Laptop Modelo X",
+                            brand: "MarcaTech",
+                            description: "Laptop potente para trabajo y juegos.",
+                            cost: 800.50,
+                            price: 1200.75,
+                            stock: 50,
+                            imageUrl: "https://example.com/laptop.jpg"
+                        },
+                        {
+                            sku: "EJEMPLO-002",
+                            name: "Mouse Inalámbrico",
+                            brand: "ClickFast",
+                            description: "Mouse ergonómico con 6 botones.",
+                            cost: 15.00,
+                            price: 29.99,
+                            stock: 200,
+                            imageUrl: "https://example.com/mouse.jpg"
+                        }
+                    ];
+                    const worksheet = XLSX.utils.json_to_sheet(sampleData);
+                    const workbook = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(workbook, worksheet, "PlantillaProductos");
+                    XLSX.writeFile(workbook, "Plantilla_Inventario.xlsx");
+                };
+
+                const handleFileUpload = (event) => {
+                    const file = event.target.files[0];
+                    if (file) {
+                        const reader = new FileReader();
+                        reader.onload = (e) => {
+                            const data = new Uint8Array(e.target.result);
+                            const workbook = XLSX.read(data, { type: 'array' });
+                            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                            const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+                            state.productsToImport = jsonData;
+                            showToast(`${jsonData.length} productos leídos del archivo.`);
+                        };
+                        reader.readAsArrayBuffer(file);
+                    }
+                };
+
+                const importProducts = async () => {
+                    if (!state.productsToImport.length) return;
+                    state.isImporting = true;
+                    state.importLog = [];
+
+                    const batch = writeBatch(db);
+                    let count = 0;
+
+                    for (const product of state.productsToImport) {
+                        const sku = String(product.sku).trim();
+                        if (!sku) {
+                            state.importLog.push(`Error: Fila ${count + 1} no tiene SKU. Saltando.`);
+                            continue;
+                        }
+                        
+                        const existingProduct = state.products.find(p => p.sku === sku);
+                        
+                        const productData = {
+                            sku: sku,
+                            name: product.name || 'Sin Nombre',
+                            brand: product.brand || 'Sin Marca',
+                            description: product.description || '',
+                            cost: parseFloat(product.cost) || 0,
+                            price: parseFloat(product.price) || 0,
+                            stock: parseInt(product.stock) || 0,
+                            imageUrl: product.imageUrl || ''
+                        };
+
+                        const docRef = existingProduct 
+                            ? doc(db, `artifacts/${appId}/public/data/products`, existingProduct.id)
+                            : doc(collection(db, `artifacts/${appId}/public/data/products`));
+
+                        batch.set(docRef, productData, { merge: true });
+                        state.importLog.push(`Procesando: ${productData.name} (${sku})`);
+                        count++;
+                    }
+
+                    try {
+                        await batch.commit();
+                        showToast(`${count} productos importados/actualizados con éxito.`);
+                    } catch (error) {
+                        console.error("Error importing products:", error);
+                        showToast("Error durante la importación.", 'error');
+                        state.importLog.push(`Error fatal: ${error.message}`);
+                    } finally {
+                        state.isImporting = false;
+                        state.productsToImport = [];
+                    }
+                };
+                
+                // --- Bulk Price Update ---
+                const openBulkUpdateModal = () => {
+                    if (state.selectedProducts.length === 0) {
+                        showToast("Por favor, selecciona al menos un producto.", 'error');
+                        return;
+                    }
+                    state.showBulkUpdateModal = true;
+                };
+
+                const applyBulkUpdate = async () => {
+                    const { field, operation, value } = state.bulkUpdate;
+                    if (value <= 0 && (operation.includes('percent') || operation.includes('decrease'))) {
+                        showToast("El valor debe ser positivo para esta operación.", 'error');
+                        return;
+                    }
+
+                    const batch = writeBatch(db);
+                    const productsToUpdate = state.products.filter(p => state.selectedProducts.includes(p.id));
+
+                    productsToUpdate.forEach(product => {
+                        const docRef = doc(db, `artifacts/${appId}/public/data/products`, product.id);
+                        let newValue = 0;
+                        const currentValue = product[field];
+
+                        switch(operation) {
+                            case 'increase_percent':
+                                newValue = currentValue * (1 + value / 100);
+                                break;
+                            case 'decrease_percent':
+                                newValue = currentValue * (1 - value / 100);
+                                break;
+                            case 'increase_fixed':
+                                newValue = currentValue + value;
+                                break;
+                            case 'decrease_fixed':
+                                newValue = currentValue - value;
+                                break;
+                            case 'set_value':
+                                newValue = value;
+                                break;
+                        }
+                        
+                        batch.update(docRef, { [field]: Math.max(0, newValue) });
+                    });
+
+                    try {
+                        await batch.commit();
+                        showToast(`Actualización masiva aplicada a ${productsToUpdate.length} productos.`);
+                        state.showBulkUpdateModal = false;
+                        state.selectedProducts = [];
+                    } catch (error) {
+                        console.error("Error applying bulk update:", error);
+                        showToast("Error al aplicar la actualización masiva.", 'error');
+                    }
+                };
+
+                return {
+                    ...toRefs(state),
+                    openProductModal,
+                    closeProductModal,
+                    saveProduct,
+                    deleteProduct,
+                    filteredProducts,
+                    generateEmailBody,
+                    sortedOrders,
+                    totalInventoryValue,
+                    totalInventoryCost,
+                    handleFileUpload,
+                    importProducts,
+                    downloadTemplate,
+                    openBulkUpdateModal,
+                    applyBulkUpdate,
+                    selectAllProducts
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
